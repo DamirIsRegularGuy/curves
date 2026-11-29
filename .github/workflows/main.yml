@@ -22,9 +22,15 @@ jobs:
           echo "=== Files in repo ==="
           find . -path ./.git -prune -o -type f -print
           F=$(find . -name CMakeLists.txt -not -path './build/*' | head -n 1)
-          if [ -z "$F" ]; then echo "CMakeLists.txt NOT FOUND in repository"; exit 1; fi
-          echo "SRC_DIR=$(dirname "$F")" >> $GITHUB_ENV
-          echo "Using source dir: $(dirname "$F")"
+          if [ -z "$F" ]; then echo "CMakeLists.txt NOT FOUND"; exit 1; fi
+          D=$(dirname "$F")
+          echo "Using source dir: $D"
+          MISSING=0
+          for f in main.cpp curves.h curves.cpp canvaswidget.h canvaswidget.cpp mainwindow.h mainwindow.cpp; do
+            if [ ! -f "$D/$f" ]; then echo "MISSING in $D: $f"; MISSING=1; fi
+          done
+          if [ "$MISSING" = "1" ]; then exit 1; fi
+          echo "SRC_DIR=$D" >> $GITHUB_ENV
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -49,7 +55,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Copy-Item build\Release\CurveLab.exe dist\
+          $exe = Get-ChildItem -Path build -Recurse -Filter CurveLab.exe | Select-Object -First 1
+          if (-not $exe) { Write-Error "CurveLab.exe not found"; exit 1 }
+          Write-Host "Found: $($exe.FullName)"
+          Copy-Item $exe.FullName dist\
           windeployqt --release dist\CurveLab.exe
 
       - name: Upload Windows build
@@ -58,3 +67,4 @@ jobs:
         with:
           name: CurveLab-windows
           path: dist
+          if-no-files-found: error
