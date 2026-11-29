@@ -46,6 +46,9 @@ jobs:
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: 3.1.50
+
+      - name: Fix Qt permissions
+        run: chmod -R +x $QT_ROOT_DIR/bin $QT_ROOT_DIR/libexec || true
  
       - name: Configure
         run: $QT_ROOT_DIR/bin/qt-cmake -S "$SRC_DIR" -B build-wasm -DCMAKE_BUILD_TYPE=Release -DQT_HOST_PATH="$QT_HOST_PATH"
