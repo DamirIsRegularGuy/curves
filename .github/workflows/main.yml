@@ -16,6 +16,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Find source dir
+        shell: bash
+        run: |
+          echo "=== Files in repo ==="
+          find . -path ./.git -prune -o -type f -print
+          F=$(find . -name CMakeLists.txt -not -path './build/*' | head -n 1)
+          if [ -z "$F" ]; then echo "CMakeLists.txt NOT FOUND in repository"; exit 1; fi
+          echo "SRC_DIR=$(dirname "$F")" >> $GITHUB_ENV
+          echo "Using source dir: $(dirname "$F")"
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -27,9 +37,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev
 
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        shell: bash
+        run: cmake -S "$SRC_DIR" -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
+        shell: bash
         run: cmake --build build --config Release
 
       - name: Package (Windows)
