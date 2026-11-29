@@ -1,7 +1,8 @@
 #include "mainwindow.h"
-
+ 
 #include "canvaswidget.h"
-
+ 
+#include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
@@ -20,13 +21,13 @@
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QHBoxLayout>
-
+ 
 namespace {
 const QVector<QColor> kPalette = {
     QColor("#2563eb"), QColor("#dc2626"), QColor("#16a34a"), QColor("#9333ea"),
     QColor("#ea580c"), QColor("#0891b2"), QColor("#be185d"), QColor("#4d7c0f")};
 }
-
+ 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle(tr("CurveLab — редактор кривых Безье и B-сплайнов"));
@@ -36,7 +37,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     buildUi();
     rebuildList();
     refreshUi();
-
+ 
     connect(canvas_, &CanvasWidget::modelChanged, this, &MainWindow::refreshUi);
     connect(canvas_, &CanvasWidget::activeChanged, this, [this](int i) {
         updating_ = true;
@@ -45,7 +46,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         refreshUi();
     });
 }
-
+ 
 void MainWindow::seedDemoCurves()
 {
     Curve bez;
@@ -53,7 +54,7 @@ void MainWindow::seedDemoCurves()
     bez.type = CurveType::Bezier;
     bez.color = kPalette[0];
     bez.pts = {{100, 450}, {180, 120}, {420, 120}, {520, 450}};
-
+ 
     Curve bs;
     bs.name = tr("B-сплайн p=3");
     bs.type = CurveType::BSpline;
@@ -62,11 +63,11 @@ void MainWindow::seedDemoCurves()
     bs.color = kPalette[1];
     bs.pts = {{80, 600}, {170, 330}, {290, 570}, {410, 320},
               {530, 560}, {650, 310}, {770, 540}};
-
+ 
     canvas_->curves() << bez << bs;
     canvas_->setActive(1);
 }
-
+ 
 QCheckBox *MainWindow::makeOption(const QString &text, bool &flag, QWidget *parent)
 {
     auto *cb = new QCheckBox(text, parent);
@@ -77,7 +78,7 @@ QCheckBox *MainWindow::makeOption(const QString &text, bool &flag, QWidget *pare
     });
     return cb;
 }
-
+ 
 void MainWindow::buildUi()
 {
     auto *dock = new QDockWidget(tr("Панель"), this);
@@ -86,7 +87,7 @@ void MainWindow::buildUi()
     scroll->setWidgetResizable(true);
     auto *panel = new QWidget;
     auto *root = new QVBoxLayout(panel);
-
+ 
     // --- Список кривых ---
     auto *gCurves = new QGroupBox(tr("Кривые (сравнение)"));
     auto *lc = new QVBoxLayout(gCurves);
@@ -102,7 +103,7 @@ void MainWindow::buildUi()
     row->addWidget(bDel);
     lc->addLayout(row);
     root->addWidget(gCurves);
-
+ 
     connect(bAdd, &QPushButton::clicked, this, &MainWindow::addCurve);
     connect(bDup, &QPushButton::clicked, this, &MainWindow::duplicateCurve);
     connect(bDel, &QPushButton::clicked, this, &MainWindow::removeCurve);
@@ -119,7 +120,7 @@ void MainWindow::buildUi()
             canvas_->update();
         }
     });
-
+ 
     // --- Параметры активной кривой ---
     auto *gParams = new QGroupBox(tr("Активная кривая"));
     auto *form = new QFormLayout(gParams);
@@ -140,13 +141,13 @@ void MainWindow::buildUi()
     form->addRow(knotEdit_);
     form->addRow(info_);
     root->addWidget(gParams);
-
+ 
     connect(typeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onTypeChanged);
     connect(degreeSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onDegreeChanged);
     connect(knotModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onKnotModeChanged);
     connect(knotEdit_, &QLineEdit::editingFinished, this, &MainWindow::onKnotsEdited);
     connect(elevateBtn_, &QPushButton::clicked, this, &MainWindow::elevateDegree);
-
+ 
     // --- Отображение ---
     auto *gView = new QGroupBox(tr("Отображение"));
     auto *lv = new QVBoxLayout(gView);
@@ -160,7 +161,7 @@ void MainWindow::buildUi()
     lv->addWidget(makeOption(tr("Касательные"), o.tangents, gView));
     lv->addWidget(makeOption(tr("Кривизна (гребёнка)"), o.curvature, gView));
     lv->addWidget(makeOption(tr("Точка, касательная, окружность кривизны"), o.paramPoint, gView));
-
+ 
     tangSlider_ = new QSlider(Qt::Horizontal);
     tangSlider_->setRange(4, 80);
     tangSlider_->setValue(o.tangentCount);
@@ -177,14 +178,14 @@ void MainWindow::buildUi()
     lv->addWidget(new QLabel(tr("Параметр u (по области определения)")));
     lv->addWidget(tSlider_);
     root->addWidget(gView);
-
+ 
     connect(tangSlider_, &QSlider::valueChanged, this, [this](int v) {
         canvas_->options().tangentCount = v; canvas_->update(); });
     connect(curvSlider_, &QSlider::valueChanged, this, [this](int v) {
         canvas_->options().curvatureScale = v * 100.0; canvas_->update(); });
     connect(tSlider_, &QSlider::valueChanged, this, [this](int v) {
         canvas_->options().t = v / 1000.0; canvas_->update(); });
-
+ 
     // --- Действия ---
     auto *bClear = new QPushButton(tr("Очистить активную кривую"));
     auto *bPng = new QPushButton(tr("Экспорт в PNG…"));
@@ -193,13 +194,13 @@ void MainWindow::buildUi()
     root->addStretch();
     connect(bClear, &QPushButton::clicked, this, &MainWindow::clearActive);
     connect(bPng, &QPushButton::clicked, this, &MainWindow::exportPng);
-
+ 
     scroll->setWidget(panel);
     dock->setWidget(scroll);
     dock->setMinimumWidth(320);
     addDockWidget(Qt::RightDockWidgetArea, dock);
 }
-
+ 
 void MainWindow::rebuildList()
 {
     updating_ = true;
@@ -216,13 +217,13 @@ void MainWindow::rebuildList()
     list_->setCurrentRow(canvas_->active());
     updating_ = false;
 }
-
+ 
 void MainWindow::refreshUi()
 {
     Curve *c = canvas_->activeCurve();
     if (!c) return;
     updating_ = true;
-
+ 
     const bool bez = (c->type == CurveType::Bezier);
     typeCombo_->setCurrentIndex(bez ? 0 : 1);
     degreeSpin_->setValue(bez ? std::max(1, c->effectiveDegree()) : c->degree);
@@ -230,14 +231,14 @@ void MainWindow::refreshUi()
     elevateBtn_->setEnabled(bez && c->pts.size() >= 2);
     knotModeCombo_->setCurrentIndex(int(c->knotMode));
     knotModeCombo_->setEnabled(!bez);
-
+ 
     QStringList ks;
     if (c->isValid())
         for (double u : c->knots()) ks << QString::number(u, 'g', 4);
     knotEdit_->setText(ks.join(QStringLiteral(", ")));
     knotEdit_->setReadOnly(bez || c->knotMode != KnotMode::Custom);
     knotEdit_->setStyleSheet(QString());
-
+ 
     QString txt = tr("Точек: %1").arg(c->pts.size());
     if (c->isValid())
         txt += tr(", степень: %1, область: [%2, %3]")
@@ -249,10 +250,10 @@ void MainWindow::refreshUi()
     if (!bez && c->degree > c->effectiveDegree() && c->isValid())
         txt += tr("\nСтепень ограничена числом точек (n−1).");
     info_->setText(txt);
-
+ 
     updating_ = false;
 }
-
+ 
 void MainWindow::addCurve()
 {
     Curve c;
@@ -269,7 +270,7 @@ void MainWindow::addCurve()
     rebuildList();
     refreshUi();
 }
-
+ 
 void MainWindow::duplicateCurve()
 {
     Curve *src = canvas_->activeCurve();
@@ -283,7 +284,7 @@ void MainWindow::duplicateCurve()
     rebuildList();
     refreshUi();
 }
-
+ 
 void MainWindow::removeCurve()
 {
     auto &cs = canvas_->curves();
@@ -293,7 +294,7 @@ void MainWindow::removeCurve()
     rebuildList();
     refreshUi();
 }
-
+ 
 void MainWindow::clearActive()
 {
     if (Curve *c = canvas_->activeCurve()) {
@@ -303,7 +304,7 @@ void MainWindow::clearActive()
         refreshUi();
     }
 }
-
+ 
 void MainWindow::onTypeChanged(int idx)
 {
     if (updating_) return;
@@ -314,7 +315,7 @@ void MainWindow::onTypeChanged(int idx)
     canvas_->update();
     refreshUi();
 }
-
+ 
 void MainWindow::onDegreeChanged(int v)
 {
     if (updating_) return;
@@ -325,7 +326,7 @@ void MainWindow::onDegreeChanged(int v)
     canvas_->update();
     refreshUi();
 }
-
+ 
 void MainWindow::onKnotModeChanged(int idx)
 {
     if (updating_) return;
@@ -339,13 +340,13 @@ void MainWindow::onKnotModeChanged(int idx)
     canvas_->update();
     refreshUi();
 }
-
+ 
 void MainWindow::onKnotsEdited()
 {
     if (updating_) return;
     Curve *c = canvas_->activeCurve();
     if (!c || c->type == CurveType::Bezier || c->knotMode != KnotMode::Custom) return;
-
+ 
     QVector<double> U;
     bool ok = true;
     const QStringList parts = knotEdit_->text().split(QRegularExpression("[\\s,;]+"), Qt::SkipEmptyParts);
@@ -370,7 +371,7 @@ void MainWindow::onKnotsEdited()
     canvas_->update();
     refreshUi();
 }
-
+ 
 void MainWindow::elevateDegree()
 {
     Curve *c = canvas_->activeCurve();
@@ -379,10 +380,20 @@ void MainWindow::elevateDegree()
     canvas_->update();
     refreshUi();
 }
-
+ 
 void MainWindow::exportPng()
 {
+#ifdef Q_OS_WASM
+    // В браузере файл отдаётся как скачивание
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    buf.open(QIODevice::WriteOnly);
+    canvas_->grab().save(&buf, "PNG");
+    QFileDialog::saveFileContent(bytes, "curves.png");
+#else
     const QString path = QFileDialog::getSaveFileName(this, tr("Экспорт"), "curves.png", "PNG (*.png)");
     if (!path.isEmpty())
         canvas_->grab().save(path, "PNG");
+#endif
 }
+ 
